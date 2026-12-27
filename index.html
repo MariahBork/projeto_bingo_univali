@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo — simulador</title>
+<style>
+:root{
+  --fundo:#12141c; --painel:#1a1d28; --painel2:#232838; --linha:#333a4d;
+  --txt:#eef1f8; --cinza:#98a1b8; --ouro:#f0c14b; --ouro2:#c99a22;
+  --verde:#6fd39b; --vermelho:#e8737a; --azul:#7aa7e8;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--fundo);color:var(--txt);line-height:1.6;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  padding:0 16px 70px;
+}
+.wrap{max-width:1000px;margin:0 auto}
+header{padding:40px 0 10px;text-align:center}
+.eyebrow{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--ouro);margin:0 0 12px;
+}
+h1{font-size:clamp(26px,4.4vw,38px);margin:0 0 12px;letter-spacing:-.02em}
+header p{color:var(--cinza);margin:0 auto;max-width:56ch;font-size:15px}
+.pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.pill{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;
+  padding:3px 9px;border-radius:5px;background:var(--painel2);
+  border:1px solid var(--linha);color:var(--cinza)}
+
+/* barra de controle */
+.barra{
+  display:flex;gap:10px;justify-content:center;flex-wrap:wrap;
+  margin:26px 0 0;align-items:center;
+}
+button{
+  background:var(--painel2);color:var(--txt);border:1px solid var(--linha);
+  padding:10px 18px;border-radius:9px;font-family:inherit;font-size:14px;
+  cursor:pointer;font-weight:600;
+}
+button:hover:not(:disabled){border-color:var(--ouro);background:#2c3244}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.prim{background:var(--ouro);color:#20180a;border-color:var(--ouro)}
+button.prim:hover:not(:disabled){filter:brightness(1.08)}
+
+.bola-grande{
+  width:92px;height:92px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:34px;font-weight:800;
+  background:radial-gradient(circle at 34% 30%,#fff9e8,#f0c14b 55%,#c99a22);
+  color:#20180a;box-shadow:0 5px 18px rgba(240,193,75,.28);
+  flex-shrink:0;transition:transform .12s;
+}
+.bola-grande.saindo{transform:scale(1.14)}
+
+.contadores{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.stat{background:var(--painel);border:1px solid var(--linha);border-radius:9px;
+  padding:7px 15px;text-align:center;min-width:88px}
+.stat-rot{display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--cinza);font-family:ui-monospace,Menlo,Consolas,monospace}
+.stat-val{display:block;font-size:17px;font-weight:700;line-height:1.3}
+
+/* globo / painel do sorteio */
+.globo{background:var(--painel);border:1px solid var(--linha);border-radius:12px;
+  padding:16px;margin-top:22px}
+.globo h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--cinza);margin:0 0 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
+.numeros{display:grid;grid-template-columns:repeat(15,1fr);gap:4px}
+.globo .num{
+  aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  font-size:10.5px;font-weight:600;border-radius:4px;
+  background:var(--painel2);color:#6b7590;border:1px solid transparent;
+}
+.globo .num.saiu{background:var(--ouro);color:#20180a;border-color:var(--ouro)}
+.globo .num.ultimo{outline:2px solid #fff;outline-offset:1px}
+
+/* cartelas */
+.cartelas{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
+  gap:12px;margin-top:22px;
+}
+.cartela{
+  background:var(--painel);border:1px solid var(--linha);border-radius:11px;
+  padding:11px;transition:border-color .2s,box-shadow .2s;
+}
+.cartela.vencedora{
+  border-color:var(--verde);
+  box-shadow:0 0 0 2px rgba(111,211,155,.28),0 0 24px rgba(111,211,155,.18);
+}
+.cartela-nome{
+  font-size:12.5px;font-weight:700;text-align:center;margin:0 0 8px;
+  color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cartela-nome .id{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:9.5px;
+  color:var(--cinza);font-weight:500;
+}
+.letras{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-bottom:3px}
+.letras span{
+  text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:9.5px;font-weight:700;color:var(--cinza);letter-spacing:.04em;
+}
+.grade{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.cel{
+  aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:600;border-radius:5px;
+  background:var(--painel2);color:#aab3c8;
+  transition:background .15s,color .15s,transform .15s;
+}
+.cel.marcada{background:var(--ouro);color:#20180a;transform:scale(.97)}
+.cel.nova{animation:pula .3s ease}
+@keyframes pula{0%{transform:scale(.8)}60%{transform:scale(1.1)}100%{transform:scale(.97)}}
+
+.aviso{
+  margin-top:20px;padding:14px 18px;border-radius:11px;text-align:center;
+  background:rgba(111,211,155,.1);border:1px solid rgba(111,211,155,.35);
+  font-size:14px;display:none;
+}
+.aviso.on{display:block}
+.aviso strong{color:var(--verde);font-size:16px}
+
+/* secao o que faz */
+.secao{margin-top:44px}
+.secao h2{font-size:17px;margin:0 0 6px}
+.secao > p{color:var(--cinza);font-size:14px;margin:0 0 16px}
+.tabela{width:100%;border-collapse:collapse;font-size:13.5px;
+  background:var(--painel);border-radius:10px;overflow:hidden}
+.tabela th{
+  text-align:left;padding:10px 14px;background:var(--painel2);
+  font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--cinza);font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600;
+}
+.tabela td{padding:9px 14px;border-top:1px solid var(--linha);color:#c8cfdd}
+.tabela td:last-child{font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:12px;color:var(--ouro);white-space:nowrap}
+
+.nota{margin-top:26px;font-size:12.5px;color:#8b93a6;text-align:center}
+a{color:var(--ouro)}
+
+.tela-nomes{text-align:center;color:var(--cinza);font-size:13.5px;margin-top:18px}
+.tela-nomes input{
+  background:var(--painel2);border:1px solid var(--linha);color:var(--txt);
+  padding:6px 10px;border-radius:7px;font-family:inherit;font-size:13px;
+  width:110px;margin:3px;
+}
+
+@media (max-width:620px){
+  .numeros{grid-template-columns:repeat(10,1fr)}
+  .bola-grande{width:74px;height:74px;font-size:27px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">C++ · terminal → navegador</p>
+  <h1>Bingo</h1>
+  <p>Cinco cartelas, 75 bolas, um vencedor. Cada coluna respeita a faixa do bingo de
+     verdade: B de 1 a 15, I de 16 a 30, N de 31 a 45, G de 46 a 60, O de 61 a 75.</p>
+  <div class="pills">
+    <span class="pill">C++</span>
+    <span class="pill">5 cartelas</span>
+    <span class="pill">75 bolas</span>
+    <span class="pill">ordenação por bubble sort</span>
+  </div>
+</header>
+
+<div class="barra">
+  <div class="bola-grande" id="bola">—</div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <button class="prim" id="bt-sortear">Sortear bola</button>
+    <button id="bt-auto">Sortear automático</button>
+    <button id="bt-novo">Nova partida</button>
+  </div>
+</div>
+
+<div class="contadores">
+  <div class="stat"><span class="stat-rot">Sorteadas</span><span class="stat-val" id="s-sorteadas">0</span></div>
+  <div class="stat"><span class="stat-rot">Restantes</span><span class="stat-val" id="s-restantes">75</span></div>
+  <div class="stat"><span class="stat-rot">Na última bola</span><span class="stat-val" id="s-acertos">—</span></div>
+</div>
+
+<div class="aviso" id="aviso"></div>
+
+<div class="globo">
+  <h2>Painel do sorteio · 1–75</h2>
+  <div class="numeros" id="numeros"></div>
+</div>
+
+<div class="cartelas" id="cartelas"></div>
+
+<section class="secao">
+  <h2>O que o programa faz</h2>
+  <p>O trabalho era sobre ordenação e busca, então as duas coisas estão no jogo de verdade.</p>
+  <table class="tabela">
+    <thead><tr><th>O que</th><th>Como</th></tr></thead>
+    <tbody>
+      <tr><td>Não repetir número dentro da coluna</td><td>evitarRepeticao</td></tr>
+      <tr><td>Coluna em ordem crescente</td><td>ordenarCrescente · bubble sort</td></tr>
+      <tr><td>Não repetir bola sorteada</td><td>naoRepetirListaSorteio · busca linear</td></tr>
+      <tr><td>Histórico de sorteio sempre em ordem</td><td>ordernarSorteioBubbleSort</td></tr>
+      <tr><td>Nenhuma cartela igual a outra</td><td>compararCartelas · 10 pares</td></tr>
+      <tr><td>Ganha quem completa as 25 casas</td><td>marcarBingo</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<p class="nota">
+  Simulador dos sistemas do programa em C++.
+  <a href="https://github.com/MariahBork/projeto_bingo_univali">Código no GitHub</a>
+</p>
+
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Faixas do bingo: cada COLUNA recebe 15 números
+// ---------------------------------------------------------------------------
+const FAIXAS = [
+  {letra:'B', min:1,  max:15},
+  {letra:'I', min:16, max:30},
+  {letra:'N', min:31, max:45},
+  {letra:'G', min:46, max:60},
+  {letra:'O', min:61, max:75},
+];
+const NOMES = ['Ana','Bia','Caio','Duda','Eva'];
+
+let cartelas = [];
+let sorteados = [];      // ordem de saída
+let sorteadosSet = new Set();
+let vencedora = null;
+let autoTimer = null;
+
+// ---------------------------------------------------------------------------
+// evitarRepeticao + ordenarCrescente (bubble sort), agora na COLUNA
+// ---------------------------------------------------------------------------
+function gerarColuna(col){
+  const {min,max} = FAIXAS[col];
+  const nums = [];
+  while(nums.length < 5){
+    const n = Math.floor(Math.random() * (max - min + 1)) + min;
+    if(!nums.includes(n)) nums.push(n);
+  }
+  // bubble sort
+  for(let i = nums.length - 1; i >= 1; i--){
+    for(let j = 0; j < i; j++){
+      if(nums[j+1] < nums[j]){
+        const t = nums[j]; nums[j] = nums[j+1]; nums[j+1] = t;
+      }
+    }
+  }
+  return nums;
+}
+
+function gerarCartela(){
+  const cols = [];
+  for(let c = 0; c < 5; c++) cols.push(gerarColuna(c));
+  // matriz por LINHA, como no programa
+  const mat = [];
+  for(let l = 0; l < 5; l++){
+    const linha = [];
+    for(let c = 0; c < 5; c++) linha.push(cols[c][l]);
+    mat.push(linha);
+  }
+  return mat;
+}
+
+// compararCartelas — todos os 10 pares, não só os vizinhos
+function iguais(a,b){
+  for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(a[i][j]!==b[i][j]) return false;
+  return true;
+}
+
+function gerarCinco(){
+  while(true){
+    const c = [];
+    for(let i=0;i<5;i++) c.push(gerarCartela());
+    let repetiu = false;
+    for(let a=0;a<5 && !repetiu;a++)
+      for(let b=a+1;b<5 && !repetiu;b++)
+        if(iguais(c[a],c[b])) repetiu = true;
+    if(!repetiu) return c;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------------------
+const elCartelas = document.getElementById('cartelas');
+const elNumeros = document.getElementById('numeros');
+const elBola = document.getElementById('bola');
+const elAviso = document.getElementById('aviso');
+
+function desenharPainel(){
+  elNumeros.innerHTML = '';
+  for(let n=1;n<=75;n++){
+    const d = document.createElement('div');
+    d.className = 'num';
+    if(sorteadosSet.has(n)) d.classList.add('saiu');
+    if(sorteados[sorteados.length-1] === n) d.classList.add('ultimo');
+    d.textContent = n;
+    elNumeros.appendChild(d);
+  }
+}
+
+function desenharCartelas(ultimo){
+  elCartelas.innerHTML = '';
+  cartelas.forEach((c, idx) => {
+    const div = document.createElement('div');
+    div.className = 'cartela' + (vencedora === idx ? ' vencedora' : '');
+
+    const nome = document.createElement('p');
+    nome.className = 'cartela-nome';
+    nome.innerHTML = NOMES[idx] + ' <span class="id">#' + (idx+1) + '</span>';
+    div.appendChild(nome);
+
+    const letras = document.createElement('div');
+    letras.className = 'letras';
+    FAIXAS.forEach(f => {
+      const s = document.createElement('span');
+      s.textContent = f.letra;
+      letras.appendChild(s);
+    });
+    div.appendChild(letras);
+
+    const grade = document.createElement('div');
+    grade.className = 'grade';
+    for(let l=0;l<5;l++){
+      for(let col=0;col<5;col++){
+        const v = c[l][col];
+        const cel = document.createElement('div');
+        cel.className = 'cel';
+        if(sorteadosSet.has(v)){
+          cel.classList.add('marcada');
+          if(v === ultimo) cel.classList.add('nova');
+        }
+        cel.textContent = v;
+        grade.appendChild(cel);
+      }
+    }
+    div.appendChild(grade);
+    elCartelas.appendChild(div);
+  });
+}
+
+function atualizarHud(){
+  document.getElementById('s-sorteadas').textContent = sorteados.length;
+  document.getElementById('s-restantes').textContent = 75 - sorteados.length;
+  document.getElementById('s-acertos').textContent =
+    sorteados.length ? sorteados[sorteados.length-1] : '—';
+}
+
+// marcarBingo — quantas casas da cartela já saíram
+function casasMarcadas(c){
+  let n = 0;
+  for(let l=0;l<5;l++) for(let col=0;col<5;col++) if(sorteadosSet.has(c[l][col])) n++;
+  return n;
+}
+
+// ---------------------------------------------------------------------------
+// Sorteio
+// ---------------------------------------------------------------------------
+function sortear(){
+  if(vencedora !== null || sorteados.length >= 75) return;
+  let n;
+  do { n = Math.floor(Math.random()*75) + 1; } while(sorteadosSet.has(n));
+  sorteados.push(n);
+  sorteadosSet.add(n);
+
+  elBola.textContent = n;
+  elBola.classList.add('saindo');
+  setTimeout(() => elBola.classList.remove('saindo'), 120);
+
+  // checar vitória
+  cartelas.forEach((c,i) => {
+    if(vencedora === null && casasMarcadas(c) === 25) vencedora = i;
+  });
+
+  desenharPainel();
+  desenharCartelas(n);
+  atualizarHud();
+
+  if(vencedora !== null){
+    pararAuto();
+    elAviso.classList.add('on');
+    elAviso.innerHTML = '<strong>BINGO!</strong><br>' +
+      NOMES[vencedora] + ' completou a cartela #' + (vencedora+1) +
+      ' na bola ' + sorteados.length + '.';
+  } else if(sorteados.length >= 75){
+    pararAuto();
+    elAviso.classList.add('on');
+    elAviso.innerHTML = '<strong>Acabaram as 75 bolas.</strong><br>Nenhuma cartela completou.';
+  }
+}
+
+function pararAuto(){
+  if(autoTimer){ clearInterval(autoTimer); autoTimer = null; }
+  document.getElementById('bt-auto').textContent = 'Sortear automático';
+}
+
+function novaPartida(){
+  pararAuto();
+  cartelas = gerarCinco();
+  sorteados = [];
+  sorteadosSet = new Set();
+  vencedora = null;
+  elBola.textContent = '—';
+  elAviso.classList.remove('on');
+  elAviso.innerHTML = '';
+  desenharPainel();
+  desenharCartelas();
+  atualizarHud();
+}
+
+document.getElementById('bt-sortear').onclick = sortear;
+document.getElementById('bt-novo').onclick = novaPartida;
+document.getElementById('bt-auto').onclick = () => {
+  if(autoTimer){ pararAuto(); return; }
+  document.getElementById('bt-auto').textContent = 'Parar';
+  autoTimer = setInterval(() => {
+    if(vencedora !== null || sorteados.length >= 75){ pararAuto(); return; }
+    sortear();
+  }, 420);
+};
+
+novaPartida();
+</script>
+</body>
+</html>

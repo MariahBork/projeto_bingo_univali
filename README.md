@@ -79,3 +79,29 @@ projeto_bingo_univali/
 
 *Group assignment — developed with Miguel Pezzini Kuhr, Eduarda Mendes and Rafael
 Barbosa.*
+
+## Fixes applied
+
+The game had seven defects that showed up once it was compiled and played. They are listed
+here because each one changes what the program does, not only how it runs.
+
+| # | Problem | Effect |
+|---|---|---|
+| 1 | `#include <windows.h>` unconditionally | Did not compile outside Windows |
+| 2 | `rand() % 75` in `sortearNumero` | Returned 0–74: the 0 never exists in bingo and the 75 never came out |
+| 3 | Number range applied per **row** | Cards were not valid bingo cards; the range belongs to the **column** (B 1–15, I 16–30, N 31–45, G 46–60, O 61–75) |
+| 4 | `compararCartelas` result overwritten four times | Only the last pair was checked; two identical cards could be dealt. Now all ten pairs are compared |
+| 5 | No EOF check on `cin` | With the input closed the game looped forever printing draws |
+| 6 | `naoRepetirListaSorteio` with all 75 balls drawn | Searched forever for a free number; the round never ended |
+| 7 | Full draw list not reported | The player had no way of knowing the balls had run out |
+
+The sorting and searching algorithms were kept as they were: they are the point of the
+assignment and they work. In production this would be `std::sort` and a `std::set`.
+
+## Run the simulator
+
+> **Live:** https://mariahbork.github.io/projeto_bingo_univali/
+
+The terminal program needs a C++ compiler. To see the rules working without one,
+`index.html` reproduces the same logic in the browser: five cards, the 1–75 panel, the
+draw, the marking and the win check, following the same column ranges the fixed program uses.

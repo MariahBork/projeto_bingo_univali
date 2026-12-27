@@ -1,15 +1,24 @@
 #include <iostream>
 #include <cstdlib>
 #include <ctime>
-#include <windows.h>
 #include <time.h>
 #include <string.h>
 using namespace std;
 
-//Define as cores que serão utilizadas
+// O Windows expoe as cores de console por <windows.h>. Fora dele a chamada nao
+// existe, e o programa nem compila. Aqui ela vira um no-op com os mesmos
+// codigos de cor, para o jogo rodar tambem em Linux e macOS.
+#ifdef _WIN32
+#include <windows.h>
+#else
 #define BLACK        0
 #define YELLOW       6
 #define WHITE        7
+#define STD_OUTPUT_HANDLE ((unsigned long)-11)
+#define WORD unsigned short
+inline void* GetStdHandle(unsigned long) { return nullptr; }
+inline int SetConsoleTextAttribute(void*, WORD) { return 0; }
+#endif
 
 //Permite a utilização de cores no fundo (backcolor) e cores nos elementos/"parte escrita" (forecolor)
 void textcolor (int forecolor, int backcolor) {
@@ -86,12 +95,15 @@ void ordenarCrescente(int vet[]) {
 
 //Preenche a cartela com as funções de ordenação (evitarRepeticao, ordenarCrescente) para cada linha da matriz
 void preencherCartela(int mat[5][5]) {
-    int vet[5];
-    for(int i = 0; i < 5; i++) {
-        evitarRepeticao(vet, i);
-        ordenarCrescente(vet);
-        for(int k = 0; k < 5; k++) {
-            mat[i][k] = vet[k];
+    // A faixa de 15 numeros vale para a COLUNA, nao para a linha: a coluna 1
+    // recebe 1-15, a coluna 2 recebe 16-30, e assim por diante. Antes isso era
+    // aplicado na linha, o que fazia a cartela nao seguir o bingo de verdade.
+    int coluna[5];
+    for(int c = 0; c < 5; c++) {
+        evitarRepeticao(coluna, c);
+        ordenarCrescente(coluna);
+        for(int l = 0; l < 5; l++) {
+            mat[l][c] = coluna[l];
         }
     }
 }
@@ -148,16 +160,23 @@ void mostrarCartela(int cartela[5][5], int listaDeSorteios[], int tamanhoDaLista
 
 //Função que ("faz um sorteio") retorna um número aleatório entre 1 e 75
 int sortearNumero() {
-    int num = rand() % 75;//Números entre 1 e 75
+    // rand() % 75 devolve 0..74: o 0 entrava (nao existe no bingo) e o 75 nunca saia.
+    int num = rand() % 75 + 1;//Números entre 1 e 75
 
     return num;//retorna o sorteado
 }
 
 //Função para gerar o número sorteado (fazer o sorteio) toda vez que for apertado a tecla enter
+// Devolve -1 quando o input acabou (EOF). Sem isso, com a entrada fechada o
+// cin.get() falha para sempre e o jogo entra em loop infinito imprimindo
+// sorteios: ele nunca consegue chegar ao fim das 75 bolas.
 int pegarNumeroSorteado() {
     char tecla;
     int sortNumber;
     tecla = cin.get();
+    if(cin.eof() || cin.fail()) {
+        return -1;
+    }
     sortNumber = sortearNumero();
     return sortNumber;
 }
@@ -173,7 +192,14 @@ bool sorteioPresente(int vet[], int tamanhoDaListaDeSorteio, int num) {
 }
 
 //Função feita para não haver números repetidos na lista de sorteios
+// Com as 75 bolas ja sorteadas nao existe mais numero livre: procurar um
+// aqui trava o programa para sempre. Quando a lista esta cheia, devolve -1.
 void naoRepetirListaSorteio(int vet[], int tamanhoDaListaDeSorteio, int &sorteio) {
+    if(tamanhoDaListaDeSorteio >= 75) {
+        sorteio = -1;
+        return;
+    }
+
     bool numeroUnico = false;
 
     while(!numeroUnico) {
@@ -203,9 +229,11 @@ void ordernarSorteioBubbleSort(int vet[], int tamanhoDaListaDeSorteio) {
 
 //Adiciona um item no sorteio depois de fazer as devidas ordenações
 void adicionaSorteio(int vet[], int &tamanhoDaListaDeSorteio, int &sorteio) {
-    bool numeroUnico = false;
-
     naoRepetirListaSorteio(vet, tamanhoDaListaDeSorteio, sorteio);
+
+    if(sorteio == -1) {
+        return; // todas as 75 bolas ja sairam
+    }
 
     cout<<endl;
     cout<<"O numero sorteado e: ";
@@ -213,12 +241,8 @@ void adicionaSorteio(int vet[], int &tamanhoDaListaDeSorteio, int &sorteio) {
     cout<<sorteio<<" ";
     textcolor(7, 0);
 
-    if(tamanhoDaListaDeSorteio < 75) {
-        vet[tamanhoDaListaDeSorteio] = sorteio;
-        tamanhoDaListaDeSorteio++;
-    } else {
-        cout<<"O array esta cheio";
-    }
+    vet[tamanhoDaListaDeSorteio] = sorteio;
+    tamanhoDaListaDeSorteio++;
 
     ordernarSorteioBubbleSort(vet, tamanhoDaListaDeSorteio);
 }
@@ -309,6 +333,15 @@ int main()
         cout << "+------------------------+" << endl;
         cout<<endl;
         cin>>opt;
+
+        // Sem esta checagem, com a entrada fechada o cin falha, opt mantem o
+        // valor anterior e o menu se repete para sempre.
+        if(cin.eof() || cin.fail()) {
+            menu = false;
+            cout<<endl<<"Ate a proxima!"<<endl;
+            break;
+        }
+
         if(opt == 2) {
             menu = false;
             cout<<endl;
@@ -335,10 +368,21 @@ int main()
                     preencherCartela(cartelaQuatro);
                     preencherCartela(cartelaCinco);
 
-                    cartelasRepetidas = compararCartelas(cartelaUm, cartelaDois);
-                    cartelasRepetidas = compararCartelas(cartelaDois, cartelaTres);
-                    cartelasRepetidas = compararCartelas(cartelaTres, cartelaQuatro);
-                    cartelasRepetidas = compararCartelas(cartelaQuatro, cartelaCinco);
+                    // Antes cada linha sobrescrevia o resultado da anterior, entao
+                    // so o ultimo par contava, e apenas os pares vizinhos eram
+                    // testados: duas cartelas iguais podiam passar. Agora todos os
+                    // dez pares sao comparados, e qualquer um igual refaz o sorteio.
+                    cartelasRepetidas =
+                        compararCartelas(cartelaUm, cartelaDois)      ||
+                        compararCartelas(cartelaUm, cartelaTres)      ||
+                        compararCartelas(cartelaUm, cartelaQuatro)    ||
+                        compararCartelas(cartelaUm, cartelaCinco)     ||
+                        compararCartelas(cartelaDois, cartelaTres)    ||
+                        compararCartelas(cartelaDois, cartelaQuatro)  ||
+                        compararCartelas(cartelaDois, cartelaCinco)   ||
+                        compararCartelas(cartelaTres, cartelaQuatro)  ||
+                        compararCartelas(cartelaTres, cartelaCinco)   ||
+                        compararCartelas(cartelaQuatro, cartelaCinco);
                 }
 
                 //Criar os nomes de cada cartela
@@ -355,7 +399,21 @@ int main()
                     marcadoQuatro = 0;
                     marcadoCinco = 0;
                     sorteio = pegarNumeroSorteado();
+
+                    // pegarNumeroSorteado devolve -1 quando a entrada acabou.
+                    // Antes o -1 seguia adiante e o jogo imprimia sorteios para
+                    // sempre, sem nunca encerrar a partida.
+                    if(sorteio == -1) {
+                        cout<<endl<<"Entrada encerrada. Voltando ao menu."<<endl;
+                        break;
+                    }
+
                     adicionaSorteio(listaDeSorteios, tamanhoDaListaDeSorteio, sorteio);
+
+                    if(sorteio == -1) {
+                        cout<<endl<<"Todas as 75 bolas ja foram sorteadas."<<endl;
+                        break;
+                    }
                     mostrarSorteio(listaDeSorteios, tamanhoDaListaDeSorteio);
                     cout<<endl;
 
